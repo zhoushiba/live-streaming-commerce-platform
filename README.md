@@ -4,6 +4,41 @@
 
 `Node.js 20+` `NestJS 11` `TypeScript 5.8` `Knex 3` `MySQL 8 / SQLite` `Vue 3.5` `Vite 7` `Element Plus` `hls.js / flv.js` `Socket.IO` `JWT` `Docker`
 
+## V1.1 更新
+
+> 本轮聚焦**有状态长连接**：在不改动既有电商链路、不改变既有事件名的前提下，为直播间补齐状态机、房间级事件序号、断线重连补齐与心跳保活。
+
+### 新增能力
+
+- **房间状态机**：`idle → thinking → speaking → interrupted → thinking`（另允许回到 `idle`）。非法迁移直接拒绝并返回 `error` 事件，不写库、不推进序号；状态存内存 `Map`，每次变更同步落库到 `live_room.avatar_state`（含 `state_seq` / `state_updated_at`）。
+- **房间级 seq 与事件落库**：新增 `live_room_events(id, room_id, seq, type, payload_json, created_at)`，`UNIQUE(room_id, seq)`；状态变更、弹幕、礼物、直播状态等所有服务端推送共用同一个房间发号器。
+- **统一信封**：所有服务端推送事件均为 `{ v: 1, type, roomId, seq, ts, data }`；为兼容旧前端，旧事件名（`danmaku:new` / `gift:new` / `live:status` / `presence` 等）的原有字段仍平铺在顶层。
+- **`state.set` / `state.snapshot`**：主播或管理员可通过 `state.set` 驱动数字人状态（观众返回 403）；加入/重连时立即收到 `state.snapshot`（当前状态 + seq）。
+- **`resume` 断线补齐**：客户端携带 `afterSeq` 重连，服务端优先从内存环形缓冲（每房间 200 条）补发，缓冲缺失时回退数据库最近 100 条，随后返回 `resume.done`。
+- **心跳与超时清理**：`ping` / `heartbeat` 刷新连接活跃时间；后台 sweep（每 15s）将 30s 无心跳的连接踢出，踢出前推送 `session.expired`。
+- **多实例预留**：广播抽象为 `RoomEventBus` 接口，默认 `InMemoryRoomEventBus`；切换多实例时实现 `RedisRoomEventBus` + socket.io Redis adapter 即可（本轮仅注释说明，不引入依赖）。
+
+### 协议示例
+
+客户端 → 服务端：
+
+```json
+{ "event": "state.set", "data": { "roomId": 1, "state": "thinking", "reason": "开场问候" } }
+{ "event": "resume",   "data": { "roomId": 1, "afterSeq": 42 } }
+```
+
+服务端 → 客户端（统一信封，旧字段仍平铺在顶层）：
+
+```json
+{ "v": 1, "type": "state.changed", "roomId": 1, "seq": 43, "ts": 1765000000000, "data": { "from": "idle", "to": "thinking" } }
+{ "v": 1, "type": "event.replay",  "roomId": 1, "seq": 45, "ts": 1765000001000, "data": { "events": [], "source": "memory", "afterSeq": 42 } }
+```
+
+### 升级说明
+
+- 启动时通过 `migrate()` / `ensureLiveStateSchema()` 自动为已有 SQLite 库补列与建表，无需手工迁移。
+- 事件名、ack 结构与既有 HTTP 接口保持不变，原用例全部保留。
+
 ## 界面预览
 
 > 以下 6 张截图来自本项目的真实运行实例（`docker` 之外的本地模式：后端 `node dist/main.js` + 前端 `vite build` 产物，用 headless Edge 1440×900 抓取），

@@ -1,6 +1,6 @@
 {
   "name": "live-commerce-backend",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "直播电商平台后端：NestJS + Knex + SQLite/MySQL",
   "license": "MIT",
   "author": "zhoushiba",

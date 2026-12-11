@@ -180,7 +180,7 @@ export class AdminService {
       .where({ id: roomId, status: 'living' })
       .update({ status: 'ended', ended_at: new Date(), updated_at: new Date() });
     if (affected === 0) throw BizErrors.roomInvalidState('直播间未在直播中');
-    this.gateway.broadcastLiveStatus(roomId, 'ended');
+    await this.gateway.broadcastLiveStatus(roomId, 'ended');
     return { roomId, status: 'ended' };
   }
 

@@ -10,6 +10,7 @@ import { EntitlementModule } from './modules/entitlement/entitlement.module';
 import { RoomModule } from './modules/room/room.module';
 import { StreamModule } from './modules/stream/stream.module';
 import { DanmakuModule } from './modules/danmaku/danmaku.module';
+import { LiveModule } from './modules/live/live.module';
 import { GiftModule } from './modules/gift/gift.module';
 import { OrderModule } from './modules/order/order.module';
 import { PaymentModule } from './modules/payment/payment.module';
@@ -32,6 +33,7 @@ import { AppController } from './app.controller';
     EntitlementModule,
     RoomModule,
     StreamModule,
+    LiveModule,
     DanmakuModule,
     GiftModule,
     OrderModule,

@@ -43,7 +43,7 @@ async function bootstrap(): Promise<void> {
     .setDescription(
       '直播 + 点播付费内容平台：JWT 双令牌、直播间/推拉流、WebSocket 弹幕、礼物、订单、三方支付（Mock/微信 V3/支付宝）与权益发放。',
     )
-    .setVersion('1.0.0')
+    .setVersion('1.1.0')
     .addBearerAuth({ type: 'http', scheme: 'bearer', bearerFormat: 'JWT' }, 'bearer')
     .addTag('系统')
     .addTag('认证')

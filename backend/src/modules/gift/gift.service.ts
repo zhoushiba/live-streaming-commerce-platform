@@ -139,7 +139,7 @@ export class GiftService {
     const view = await this.toView(row, await this.balanceOf(user.id), false);
     const sender = await this.db(TABLES.user).where({ id: user.id }).first('nickname');
     this.logger.log(`礼物入账 user=${user.id} gift=${gift.name}x${count} amount=${amount}`);
-    this.gateway.broadcastGift(view.roomId, {
+    await this.gateway.broadcastGift(view.roomId, {
       type: 'gift',
       id: view.id,
       roomId: view.roomId,

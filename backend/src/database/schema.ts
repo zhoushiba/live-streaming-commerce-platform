@@ -15,6 +15,8 @@ export const TABLES = {
   anchor: 'anchor',
   roomCategory: 'room_category',
   liveRoom: 'live_room',
+  // V1.1：房间事件日志（seq 单调递增），用于断线重连补发
+  liveRoomEvent: 'live_room_events',
   video: 'video',
   videoEpisode: 'video_episode',
   entitlement: 'purchase_entitlement',
@@ -434,5 +436,52 @@ export async function migrate(knex: Knex): Promise<void> {
         withMeta(t);
       }),
     );
+  }
+
+  // V1.1 增量：房间级事件序号与数字人状态（幂等，兼容已有 sqlite 库）
+  await ensureLiveStateSchema(knex);
+}
+
+/**
+ * V1.1 增量表/列（幂等）：
+ *  - live_room_events：房间事件日志，seq 由 live_room.state_seq 分配，UNIQUE(room_id, seq)，
+ *    状态变更与消息事件（弹幕/礼物/开播状态）写入，resume 时作为内存缓冲的兜底数据源；
+ *  - live_room 增加三列：avatar_state（数字人状态）、state_seq（房间事件序号）、state_updated_at。
+ *
+ * 由 migrate() 在启动/测试装配时调用；RoomStateService.onModuleInit 也会再 ensure 一次，
+ * 兼容 autoMigrate=false 但表结构还是旧版的已有 sqlite 数据库。
+ */
+export async function ensureLiveStateSchema(knex: Knex): Promise<void> {
+  if (!(await knex.schema.hasTable(TABLES.liveRoomEvent))) {
+    await knex.schema.createTable(TABLES.liveRoomEvent, (t) => {
+      t.bigIncrements('id').primary();
+      t.bigInteger('room_id').notNullable();
+      t.bigInteger('seq').notNullable();
+      t.string('type', 32).notNullable();
+      t.text('payload_json').notNullable();
+      t.timestamp('created_at').notNullable().defaultTo(knex.fn.now());
+      t.unique(['room_id', 'seq'], { indexName: 'uk_live_room_events_room_seq' });
+      t.index(['room_id', 'seq'], 'idx_live_room_events_room_seq');
+    });
+  }
+
+  // 旧库可能还没有 live_room（跳过迁移直接启动），此时只补事件表，列等下一次 migrate 再补
+  if (!(await knex.schema.hasTable(TABLES.liveRoom))) return;
+
+  if (!(await knex.schema.hasColumn(TABLES.liveRoom, 'avatar_state'))) {
+    await knex.schema.alterTable(TABLES.liveRoom, (t) => {
+      // idle / thinking / speaking / interrupted
+      t.string('avatar_state', 16).notNullable().defaultTo('idle');
+    });
+  }
+  if (!(await knex.schema.hasColumn(TABLES.liveRoom, 'state_seq'))) {
+    await knex.schema.alterTable(TABLES.liveRoom, (t) => {
+      t.bigInteger('state_seq').notNullable().defaultTo(0);
+    });
+  }
+  if (!(await knex.schema.hasColumn(TABLES.liveRoom, 'state_updated_at'))) {
+    await knex.schema.alterTable(TABLES.liveRoom, (t) => {
+      t.timestamp('state_updated_at').nullable();
+    });
   }
 }
